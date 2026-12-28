@@ -135,6 +135,7 @@ label.l{display:block;font-weight:600;font-size:.86rem;margin:0 0 5px 4px;color:
 .rp-sign .ln{height:48px;border-bottom:1px solid #14213d;margin-bottom:3px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:1px}
 .rp-sign .ln img{max-height:44px;max-width:80%;display:block}
 .rp-sign small{display:block;color:#56607a;font-size:9px}
+.rp-sign .jw{color:#14213d;font-size:10px}
 .rp-foot{flex:none;height:22px;background:#0b2a5b;color:#e6c75a;font-size:8.5px;display:flex;align-items:center;justify-content:center;letter-spacing:.06em}
 
 @media print{

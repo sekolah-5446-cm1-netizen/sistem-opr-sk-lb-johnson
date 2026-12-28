@@ -184,6 +184,7 @@ function FotoBox({src,fx,fy,kosong,cls}){
 }
 
 /* ================= laporan A4 ================= */
+const pisahNamaJaw=v=>{const t=String(v||"").trim();if(!t)return["-",""];const i=t.indexOf(",");return i<0?[t,""]:[t.slice(0,i).trim()||"-",t.slice(i+1).trim()]};
 function FitText({text,max=11.5,min=6.5}){
   const ref=useRef();
   useLayoutEffect(()=>{
@@ -225,8 +226,8 @@ function Report({d}){
         <div className="rp-box"><h5>CADANGAN PENAMBAHBAIKAN</h5><${FitText} text=${d.cadangan}/></div>
       </div>
       <div className="rp-sign">
-        <div><small>Disediakan oleh:</small><div className="ln">${d.sigA&&d.sigA.img?html`<img src=${d.sigA.img} alt=""/>`:null}</div><b>${d.disediakan||"-"}</b>${d.sigA&&d.sigA.tarikh?html`<small>Tarikh: ${fmtIso(d.sigA.tarikh)}</small>`:null}</div>
-        <div><small>Disemak oleh:</small><div className="ln">${d.sigB&&d.sigB.img?html`<img src=${d.sigB.img} alt=""/>`:null}</div><b>${d.disemak||"-"}</b>${d.sigB&&d.sigB.tarikh?html`<small>Tarikh: ${fmtIso(d.sigB.tarikh)}</small>`:null}</div>
+        <div><small>Disediakan oleh:</small><div className="ln">${d.sigA&&d.sigA.img?html`<img src=${d.sigA.img} alt=""/>`:null}</div><b>${pisahNamaJaw(d.disediakan)[0]}</b>${pisahNamaJaw(d.disediakan)[1]?html`<small className="jw">${pisahNamaJaw(d.disediakan)[1]}</small>`:null}${d.sigA&&d.sigA.tarikh?html`<small>Tarikh: ${fmtIso(d.sigA.tarikh)}</small>`:null}</div>
+        <div><small>Disemak oleh:</small><div className="ln">${d.sigB&&d.sigB.img?html`<img src=${d.sigB.img} alt=""/>`:null}</div><b>${pisahNamaJaw(d.disemak)[0]}</b>${pisahNamaJaw(d.disemak)[1]?html`<small className="jw">${pisahNamaJaw(d.disemak)[1]}</small>`:null}${d.sigB&&d.sigB.tarikh?html`<small>Tarikh: ${fmtIso(d.sigB.tarikh)}</small>`:null}</div>
       </div>
     </div>
     <div className="rp-foot">SISTEM PENGURUSAN OPR DIGITAL  |  SK LB JOHNSON  |  Tarikh laporan: ${fmtMs(d.createdAt||Date.now())}</div>

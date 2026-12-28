@@ -120,12 +120,45 @@
   window.claude = { use: async n => ({ db: dbApi, user: userApi, assets: assetsApi, downloads: downloadsApi })[n] || null };
 
   /* ---------- pentadbir ---------- */
+  function tetapanKod() {
+    const ov = document.createElement("div"); ov.className = "fb-ov";
+    ov.innerHTML = `<div class="fb-panel"><h2>Tetapan kod</h2>
+      <div style="font-size:.85rem;color:#56607a">Kod guru ditaip oleh semua guru sekali pada setiap telefon. PIN pentadbir hanya untuk anda. Panjang 6 hingga 40 aksara, dan kedua-duanya mesti berbeza.</div>
+      <div id="fb-st" style="font-size:.8rem;color:#56607a;margin-top:8px"></div>
+      <label style="display:block;margin:14px 0 4px;font-weight:700">Kod guru baharu</label>
+      <div style="display:flex;gap:8px"><input id="fb-nk" type="text" autocomplete="off" autocapitalize="none" maxlength="40" placeholder="cth: Johnson2027"><button class="fb-btn" id="fb-sk">Simpan</button></div>
+      <label style="display:block;margin:14px 0 4px;font-weight:700">PIN pentadbir baharu</label>
+      <div style="display:flex;gap:8px"><input id="fb-np" type="text" autocomplete="off" autocapitalize="none" maxlength="40" placeholder="PIN baharu"><button class="fb-btn" id="fb-sp">Simpan</button></div>
+      <div class="fb-err" id="fb-te" role="alert"></div><div id="fb-ok" style="color:#1d7a4d;font-size:.9rem;margin-top:10px;font-weight:600"></div>
+      <div style="margin-top:14px"><button class="fb-btn alt" id="fb-tt">Tutup</button></div></div>`;
+    document.body.appendChild(ov);
+    const er = ov.querySelector("#fb-te"), ok = ov.querySelector("#fb-ok");
+    const sumber = x => x === "sistem" ? "ditetapkan dalam sistem" : x === "cloudflare" ? "nilai asal Cloudflare" : "belum ditetapkan";
+    call("statusKod").then(r => { ov.querySelector("#fb-st").textContent = "Kod guru: " + sumber(r.kod) + ". PIN: " + sumber(r.pin) + "."; }).catch(() => {});
+    async function simpan(jenis, input, soalan) {
+      er.textContent = ""; ok.textContent = "";
+      const v = input.value.trim();
+      if (v.length < 6) { er.textContent = "Mesti sekurang-kurangnya 6 aksara."; return; }
+      if (!confirm(soalan)) return;
+      try {
+        await call("simpanKod", [jenis, v]);
+        LS.set(jenis === "kod" ? "opr_kod" : "opr_pin", v);   // peranti pentadbir terus guna nilai baharu
+        input.value = "";
+        ok.textContent = jenis === "kod" ? "Kod guru ditukar. Beritahu guru supaya menaip kod baharu." : "PIN pentadbir ditukar.";
+        call("statusKod").then(r => { ov.querySelector("#fb-st").textContent = "Kod guru: " + sumber(r.kod) + ". PIN: " + sumber(r.pin) + "."; }).catch(() => {});
+      } catch (e) { er.textContent = bersih(e.message).replace(/^[A-Z_]+:\s*/, ""); }
+    }
+    ov.querySelector("#fb-sk").onclick = () => simpan("kod", ov.querySelector("#fb-nk"), "Tukar kod guru? Semua guru perlu menaip kod baharu pada telefon masing-masing.");
+    ov.querySelector("#fb-sp").onclick = () => simpan("pin", ov.querySelector("#fb-np"), "Tukar PIN pentadbir? PIN lama tak boleh digunakan lagi.");
+    ov.querySelector("#fb-tt").onclick = () => ov.remove();
+  }
   function pill() {
     const d = document.createElement("div"); d.className = "fb-pill";
     d.innerHTML = cur.admin
-      ? `<span>Pentadbir</span><button id="fb-pin">Keluar pentadbir</button>`
+      ? `<span>Pentadbir</span><button id="fb-tk">Tetapan kod</button><button id="fb-pin">Keluar pentadbir</button>`
       : `<span>Guru</span><button id="fb-pin">Pentadbir</button>`;
     document.body.appendChild(d);
+    if (cur.admin) document.getElementById("fb-tk").onclick = tetapanKod;
     document.getElementById("fb-pin").onclick = () => {
       if (cur.admin) { LS.del("opr_pin"); location.reload(); return; }
       const p = prompt("Masukkan PIN pentadbir:");

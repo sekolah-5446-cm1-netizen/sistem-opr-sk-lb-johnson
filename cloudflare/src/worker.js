@@ -15,6 +15,33 @@ const samaSelamat = (a, b) => {
   return d === 0;
 };
 
+/* Kod sekolah dan PIN boleh ditukar dalam sistem (disimpan sebagai cincang dalam jadual meta).
+   Jika belum pernah ditukar, nilai Secret Cloudflare (KOD_SEKOLAH, ADMIN_PIN) digunakan. */
+const ITER = 10000;
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function cincang(nilai, garam) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(nilai), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(garam), iterations: ITER }, k, 256));
+}
+const norm = (jenis, v) => (jenis === 'kod' ? String(v || '').trim().toLowerCase() : String(v || '').trim());
+const dariEnv = (env, jenis) => (jenis === 'kod' ? env.KOD_SEKOLAH : env.ADMIN_PIN);
+async function simpanRahsia(env, jenis, nilai) {
+  const g = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const h = await cincang(norm(jenis, nilai), g);
+  await env.DB.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(jenis + '_h', g + ':' + h).run();
+}
+async function adaRahsia(env, jenis) {
+  const r = await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(jenis + '_h').first();
+  return r ? 'sistem' : (dariEnv(env, jenis) ? 'cloudflare' : null);
+}
+async function semakRahsia(env, jenis, input) {
+  const r = await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(jenis + '_h').first();
+  const n = norm(jenis, input);
+  if (r) { const [g, h] = r.v.split(':'); return samaSelamat(await cincang(n, g), h); }
+  const e = dariEnv(env, jenis);
+  return !!e && samaSelamat(n, norm(jenis, e));
+}
+
 async function sekat(env, ip) {   // had cubaan salah: 15 kali dalam 15 minit bagi setiap alamat IP
   const r = await env.DB.prepare('SELECT n, t FROM gagal WHERE ip = ?').bind(ip).first();
   return !!r && r.n >= 15 && Date.now() - r.t < 15 * 60e3;
@@ -29,10 +56,10 @@ async function catatGagal(env, ip) {
 // Pulangkan { emel: <ID peranti>, peranan: 'guru'|'admin' }. Lempar ralat jika kod salah.
 async function identiti(request, env) {
   const ip = request.headers.get('cf-connecting-ip') || 'tempatan';
-  if (!env.KOD_SEKOLAH) throw new Tolak('KOD_BELUM_DITETAPKAN: Pentadbir belum menetapkan KOD_SEKOLAH di Cloudflare.');
+  if (!(await adaRahsia(env, 'kod'))) throw new Tolak('KOD_BELUM_DITETAPKAN: Pentadbir belum menetapkan kod sekolah (KOD_SEKOLAH di Cloudflare).');
   if (await sekat(env, ip)) throw new Tolak('TERLALU_BANYAK_CUBAAN: Terlalu banyak cubaan salah. Cuba lagi selepas 15 minit.');
   const kod = request.headers.get('x-kod') || '';
-  if (!samaSelamat(kod.trim().toLowerCase(), String(env.KOD_SEKOLAH).trim().toLowerCase())) {
+  if (!(await semakRahsia(env, 'kod', kod))) {
     if (kod) await catatGagal(env, ip);
     throw new Tolak('KOD_SALAH: Kod sekolah tidak betul.');
   }
@@ -41,7 +68,7 @@ async function identiti(request, env) {
   let peranan = 'guru';
   const pin = request.headers.get('x-admin') || '';
   if (pin) {
-    if (env.ADMIN_PIN && samaSelamat(pin, env.ADMIN_PIN)) peranan = 'admin';
+    if (await semakRahsia(env, 'pin', pin)) peranan = 'admin';
     else { await catatGagal(env, ip); throw new Tolak('PIN_SALAH: PIN pentadbir tidak betul.'); }
   }
   return { emel: dev, peranan };
@@ -123,6 +150,22 @@ const API = {
         .bind(k, id, j, new Date().toISOString()).run();
     }
     return { ver: await naikVersi(env) };
+  },
+
+  async statusKod(env, u) {
+    if (u.peranan !== 'admin') tolak('Hanya pentadbir.');
+    return { kod: await adaRahsia(env, 'kod'), pin: await adaRahsia(env, 'pin') };
+  },
+
+  async simpanKod(env, u, [jenis, nilai]) {
+    if (u.peranan !== 'admin') tolak('Hanya pentadbir.');
+    if (jenis !== 'kod' && jenis !== 'pin') tolak('Jenis tidak sah.');
+    const n = norm(jenis, nilai);
+    if (n.length < 6 || n.length > 40) tolak('Panjang mesti 6 hingga 40 aksara.');
+    const lain = jenis === 'kod' ? 'pin' : 'kod';
+    if (await semakRahsia(env, lain, n)) tolak('Kod guru dan PIN pentadbir mesti berbeza.');
+    await simpanRahsia(env, jenis, n);
+    return { jenis };
   },
 
   async simpanFoto(env, u, [dataUrl]) {

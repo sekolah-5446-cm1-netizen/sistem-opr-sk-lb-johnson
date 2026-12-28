@@ -1,0 +1,34 @@
+import {createRequire} from 'module';
+const require=createRequire(import.meta.url);const {d1}=require('./cf_env.cjs');
+const W=(await import('./fn.mjs?'+Date.now())).default;
+const D=d1();const env={DB:D,KOD_SEKOLAH:'Asal2026',ADMIN_PIN:'pin-asal-99'};
+const dv=c=>c.repeat(32);
+const api=async(h,fn,...a)=>{const r=await W.fetch(new Request('http://x/api/'+fn,{method:'POST',headers:{'cf-connecting-ip':h.ip||'1.1.1.1','x-kod':h.kod??'asal2026','x-dev':h.dev||dv('a'),...(h.pin?{'x-admin':h.pin}:{})},body:JSON.stringify({args:a})}),{...env,ASSETS:{fetch:async()=>new Response('x')}});return r.json()};
+let n=0;const ok=(c,m)=>{n++;console.log((c?'LULUS  ':'GAGAL  ')+m);if(!c)process.exitCode=1};
+const A={dev:dv('0'),pin:'pin-asal-99'},g={dev:dv('a')};
+ok((await api(g,'mula')).ok.peranan==='guru','kod asal Cloudflare berfungsi (belum pernah ditukar)');
+ok((await api(A,'mula')).ok.peranan==='admin','PIN asal Cloudflare berfungsi');
+ok((await api(A,'statusKod')).ok.kod==='cloudflare','status: sumber Cloudflare');
+ok((await api(g,'statusKod')).err.startsWith('TIDAK_DIBENARKAN'),'guru tak boleh lihat status');
+ok((await api(g,'simpanKod','kod','Rahsia12345')).err.startsWith('TIDAK_DIBENARKAN'),'guru tak boleh tukar kod');
+ok((await api({...g,pin:'salah',ip:'3.3.3.3'},'simpanKod','kod','Rahsia12345')).err.startsWith('PIN_SALAH'),'PIN salah tak boleh tukar');
+ok((await api(A,'simpanKod','kod','abc')).err.includes('6 hingga 40'),'terlalu pendek ditolak');
+ok((await api(A,'simpanKod','kod','x'.repeat(41))).err.includes('6 hingga 40'),'terlalu panjang ditolak');
+ok((await api(A,'simpanKod','lain','Rahsia12345')).err.includes('Jenis'),'jenis tak sah ditolak');
+ok((await api(A,'simpanKod','kod','pin-asal-99')).err.includes('berbeza'),'kod tak boleh sama dengan PIN');
+ok(!(await api(A,'simpanKod','kod','  Johnson2027  ')).err,'admin tukar kod guru');
+ok((await api({...g,ip:'4.4.4.4'},'mula')).err.startsWith('KOD_SALAH'),'kod lama tak berfungsi lagi');
+ok((await api({...g,kod:'JOHNSON2027'},'mula')).ok.peranan==='guru','kod baharu berfungsi (huruf besar/kecil sama, ruang dibuang)');
+ok((await api({...A,kod:'johnson2027'},'statusKod')).ok.kod==='sistem','status: kod kini dari sistem');
+ok((await api({...A,kod:'johnson2027'},'simpanKod','pin','johnson2027')).err.includes('berbeza'),'PIN tak boleh sama dengan kod baharu');
+ok(!(await api({...A,kod:'johnson2027'},'simpanKod','pin','PinBaharu#88')).err,'admin tukar PIN');
+ok((await api({...A,kod:'johnson2027',ip:'5.5.5.5'},'mula')).err.startsWith('PIN_SALAH'),'PIN lama tak berfungsi lagi');
+ok((await api({...A,kod:'johnson2027',pin:'PinBaharu#88'},'mula')).ok.peranan==='admin','PIN baharu berfungsi');
+ok((await api({...A,kod:'johnson2027',pin:'pinbaharu#88',ip:'6.6.6.6'},'mula')).err.startsWith('PIN_SALAH'),'PIN sensitif huruf besar/kecil');
+// kod disimpan sebagai cincang, bukan teks biasa
+const rows=D.db.prepare("SELECT k,v FROM meta WHERE k IN ('kod_h','pin_h')").all();
+ok(rows.length===2&&rows.every(r=>/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(r.v)&&!r.v.includes('johnson')&&!r.v.includes('PinBaharu')),'disimpan sebagai garam:cincang, bukan teks biasa');
+// pemulihan: padam baris dalam jadual meta -> kembali kepada Secret Cloudflare
+D.db.prepare("DELETE FROM meta WHERE k IN ('kod_h','pin_h')").run();
+ok((await api(g,'mula')).ok.peranan==='guru','pemulihan: padam baris meta -> kod asal Cloudflare berfungsi semula');
+console.log('jumlah',n);
